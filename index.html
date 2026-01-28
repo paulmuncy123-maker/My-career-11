@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BBGM Career Hybrid</title>
+
+<style>
+body {
+  background:#0b0b0b;
+  color:#eaeaea;
+  font-family: system-ui;
+  padding:14px;
+}
+h1 { text-align:center; color:#f5c518; }
+.card {
+  background:#161616;
+  border-radius:12px;
+  padding:12px;
+  margin-bottom:12px;
+}
+button {
+  width:100%;
+  padding:10px;
+  margin-top:6px;
+  background:#222;
+  color:white;
+  border:none;
+  border-radius:8px;
+}
+table {
+  width:100%;
+  border-collapse:collapse;
+  font-size:12px;
+}
+td, th {
+  border-bottom:1px solid #333;
+  padding:4px;
+  text-align:center;
+}
+.highlight {
+  background:#2a2a2a;
+  font-weight:bold;
+}
+.small { font-size:11px; opacity:.7; }
+</style>
+</head>
+
+<body>
+
+<h1>BBGM-Style Career</h1>
+
+<div class="card" id="controls"></div>
+<div class="card" id="player"></div>
+<div class="card" id="team"></div>
+<div class="card" id="stats"></div>
+
+<script>
+/* ========== UTIL ========== */
+function rand(min,max){ return Math.floor(min+Math.random()*(max-min)); }
+
+function calcOVR(r){
+  return Math.round(
+    (r.shooting+r.finishing+r.playmaking+r.defense+
+     r.athleticism+r.iq+r.mental)/7
+  );
+}
+
+function posGroup(pos){
+  if(pos==="PG"||pos==="SG") return "G";
+  if(pos==="SF"||pos==="PF") return "F";
+  return "C";
+}
+
+/* ========== PLAYER GEN ========== */
+function genPlayer(team){
+  const first=["Jalen","Marcus","Devin","Tyrese","Andre","Cole"];
+  const last=["Williams","Brooks","Harris","Knight","Carter","Reed"];
+  return {
+    name:`${first[rand(0,first.length)]} ${last[rand(0,last.length)]}`,
+    age:rand(19,33),
+    pos:["PG","SG","SF","PF","C"][rand(0,5)],
+    team,
+    ratings:{
+      shooting:rand(45,85),
+      finishing:rand(45,85),
+      playmaking:rand(45,85),
+      defense:rand(45,85),
+      athleticism:rand(45,85),
+      iq:rand(45,85),
+      mental:rand(45,85)
+    },
+    hidden:{ consistency:Math.random(), ego:Math.random() },
+    role:"",
+    minutes:12,
+    stats:{g:0,pts:0},
+    isUser:false
+  };
+}
+
+/* ========== LEAGUE ========== */
+const NBA_TEAMS=[
+  "ATL","BOS","BKN","CHA","CHI","CLE","DAL","DEN","DET","GSW",
+  "HOU","IND","LAC","LAL","MEM","MIA","MIL","MIN","NOP","NYK",
+  "OKC","ORL","PHI","PHX","POR","SAC","SAS","TOR","UTA","WAS"
+];
+
+const league={teams:{},players:[]};
+
+NBA_TEAMS.forEach(code=>{
+  league.teams[code]={code,pace:rand(96,104),roster:[]};
+  for(let i=0;i<12;i++){
+    const p=genPlayer(code);
+    league.players.push(p);
+    league.teams[code].roster.push(p);
+  }
+});
+
+/* ========== ROLES ========== */
+function assignRoles(team){
+  team.roster.sort((a,b)=>calcOVR(b.ratings)-calcOVR(a.ratings));
+  team.roster.forEach((p,i)=>{
+    if(i===0){p.role="Primary";p.minutes=34;}
+    else if(i<3){p.role="Secondary";p.minutes=28;}
+    else if(i<6){p.role="3&D";p.minutes=22;}
+    else{p.role="Bench";p.minutes=12;}
+  });
+}
+Object.values(league.teams).forEach(assignRoles);
+
+/* ========== USER ========== */
+const user=league.players[rand(0,league.players.length)];
+user.isUser=true;
+const userTeam=league.teams[user.team];
+
+/* ========== SIM ========== */
+const ROLE_USAGE={Primary:.30,Secondary:.22,"3&D":.14,Bench:.10};
+
+function simGame(p,t){
+  const poss=t.pace*(p.minutes/48);
+  const touches=poss*ROLE_USAGE[p.role];
+  const skill=(p.ratings.shooting+p.ratings.finishing)/200;
+  const variance=1+(Math.random()-.5)*(1-p.hidden.consistency);
+  const pts=Math.max(0,Math.round(touches*skill*variance*2));
+  p.stats.g++; p.stats.pts+=pts;
+}
+
+function simGames(n){
+  for(let i=0;i<n;i++){
+    Object.values(league.teams).forEach(t=>{
+      t.roster.forEach(p=>simGame(p,t));
+    });
+  }
+  render();
+}
+
+/* ========== AGGRESSIVE ========== */
+function demandRole(){
+  if(Math.random()<user.hidden.ego){
+    user.role="Primary"; user.minutes=36;
+  } else {
+    user.role="Bench"; user.minutes=10;
+  }
+  assignRoles(userTeam);
+  render();
+}
+
+/* ========== UI ========== */
+function render(){
+  document.getElementById("controls").innerHTML=`
+    <button onclick="simGames(10)">Sim 10 Games</button>
+    <button onclick="demandRole()">Demand Bigger Role</button>
+  `;
+
+  document.getElementById("player").innerHTML=`
+    <b>${user.name}</b><br>
+    ${user.pos} | ${user.team} | ${user.role}<br>
+    OVR: ${calcOVR(user.ratings)}<br><br>
+    <table>
+      ${Object.entries(user.ratings).map(([k,v])=>`
+        <tr><td>${k}</td><td>${v}</td></tr>
+      `).join("")}
+    </table>
+  `;
+
+  document.getElementById("team").innerHTML=`
+    <b>${user.team} Depth Chart</b><br><br>
+    ${["G","F","C"].map(g=>`
+      <b>${g==="G"?"Guards":g==="F"?"Forwards":"Centers"}</b>
+      <table>
+        <tr><th>Name</th><th>Pos</th><th>OVR</th><th>Role</th></tr>
+        ${
+          userTeam.roster
+            .filter(p=>posGroup(p.pos)===g)
+            .sort((a,b)=>calcOVR(b.ratings)-calcOVR(a.ratings))
+            .map(p=>`
+              <tr class="${p.isUser?"highlight":""}">
+                <td>${p.name}</td>
+                <td>${p.pos}</td>
+                <td>${calcOVR(p.ratings)}</td>
+                <td>${p.role}</td>
+              </tr>
+            `).join("")
+        }
+      </table><br>
+    `).join("")}
+  `;
+
+  document.getElementById("stats").innerHTML=`
+    Games: ${user.stats.g}<br>
+    PPG: ${(user.stats.pts/user.stats.g||0).toFixed(1)}<br>
+    <span class="small">Team Pace: ${userTeam.pace}</span>
+  `;
+}
+
+render();
+</script>
+
+</body>
+</html>
